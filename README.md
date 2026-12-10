@@ -239,7 +239,6 @@ To browse the original exploratory run, with all its outputs, install the notebo
 | Document | Contents |
 |---|---|
 | [Project report (PDF)](docs/report.pdf) | Full write-up: methodology, data-quality analysis, design choices and results |
-| [Presentation slides (PDF)](docs/presentation.pdf) | Project presentation: from raw Open Library dumps to a unified dataset |
 | [Pipeline graph](docs/pipeline_graph.md) | Every node and dataset in the pipeline, generated from the code |
 | [Exploratory notebook](notebooks/Data_Pipeline.ipynb) | The original end-to-end run, with all outputs |
 
