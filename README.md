@@ -1,0 +1,185 @@
+# Open Library Analytics: from 79 GB of raw dumps to a clean, analysis-ready dataset
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
+![Apache Arrow](https://img.shields.io/badge/PyArrow%20%2F%20Parquet-0E6EB8?logo=apache&logoColor=white)
+![Pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-openlibrary--unified-FFD21E)](https://huggingface.co/datasets/Deval025/openlibrary-unified)
+
+An end-to-end batch ETL pipeline. It ingests the full [Open Library](https://openlibrary.org/developers/dumps) data dumps (**108M+ raw records** across authors, works and editions), profiles and cleans them, joins them into a single **unified table of 50.1M edition-work-author rows**, and publishes the result as a **decade-partitioned Parquet dataset on Hugging Face**.
+
+It all runs on a single laptop with **DuckDB**: no Spark cluster, no cloud warehouse.
+
+**Published dataset:** [huggingface.co/datasets/Deval025/openlibrary-unified](https://huggingface.co/datasets/Deval025/openlibrary-unified) (public)
+
+---
+
+## Highlights
+
+| | |
+|---|---|
+| **Raw input** | ~79 GB of tab-separated dumps with embedded, semi-structured JSON |
+| **Records processed** | 14.5M authors · 39.7M works · 54.3M editions |
+| **Relationships resolved** | 52.3M edition→work links · 37.5M work→author links |
+| **Output** | 50.1M-row unified table, **3.65 GB** of ZSTD-compressed Parquet (≈ **95% smaller**) |
+| **Partitioning** | 23 partitions by publication decade (pre-1800 … 2000+) |
+| **Join stage runtime** | ~62 min on a laptop with a 4 GB DuckDB memory cap, spilling to disk |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Open Library dumps<br/>authors / works / editions<br/>(TSV + JSON, ~79 GB)"] --> B["Extract<br/>DuckDB read_csv<br/>→ JSONL"]
+    B --> C["Profile & quality checks<br/>nulls · nesting · keys ·<br/>duplicates · encoding"]
+    C --> D["Clean & normalise<br/>flatten structs, standardise<br/>dates & IDs"]
+    D --> E["Resolve relationships<br/>edition→work→author<br/>(referential integrity)"]
+    E --> F["Unified table<br/>50.1M rows"]
+    F --> G["Parquet (ZSTD)<br/>partitioned by decade"]
+    G --> H["🤗 Hugging Face Hub"]
+```
+
+### Pipeline stages
+
+1. **Extract.** The raw dumps are 5-column TSV files with the record payload as a JSON string. DuckDB's `read_csv` streams out just the JSON column into JSONL, so the multi-GB files never have to fit in memory.
+2. **Explore and profile.** Schema discovery on each entity: 23 columns for works, 66 for editions, 21 for authors.
+3. **Quality checks** on 100K-record samples per entity:
+   - Null analysis per column, to decide which fields are worth keeping
+   - Detection of nested JSON structures (e.g. `{"type": "/type/text", "value": ...}`)
+   - Key format validation and duplicate-key checks (0% duplicate keys)
+   - ISBN uniqueness, value distributions, outlier lengths and non-ASCII / transliteration checks
+4. **Clean.** Flatten typed structs into plain values, standardise `created` / `last_modified` timestamps, derive short IDs (`OL123W`), and keep only the fields needed downstream.
+5. **Resolve relationships.** Pull edition→work and work→author keys out of nested arrays, then keep only links where **both sides exist** (referential integrity), using `SELECT DISTINCT` over inner joins.
+6. **Build the unified table.** Join editions, works and authors into one denormalised, analysis-ready table.
+7. **Load.** Export to ZSTD-compressed Parquet, partition by publication decade (parsed from messy free-text dates with a regex), and push each partition to the Hugging Face Hub as a split.
+
+---
+
+## Data quality findings
+
+Profiling showed that Open Library data is **very sparse and inconsistently structured**. That drove the decision to produce a narrow, high-coverage unified table instead of carrying every field through.
+
+| Entity | Notable findings |
+|---|---|
+| **Authors** | `bio`, `photos` and `links` are >99% null; `birth_date` is 90% null; `death_date` contains junk values such as `")"` |
+| **Works** | `description` 96% null, `subjects` 53% null; **5.9% of works have no author** |
+| **Editions** | 66 columns, most of them >85% null; `publish_date` is free text, so years have to be extracted with a regex |
+| **All** | Many text fields are typed structs (`{"type": "/type/text", "value": …}`) that need flattening |
+
+<details>
+<summary>Null analysis screenshots</summary>
+
+**Works**
+
+![Works null analysis](images/Works_Null_Analysis.png)
+
+**Authors**
+
+![Authors null analysis](images/Authors_NULL_analysis.png)
+
+**Editions**
+
+![Editions null analysis](images/Editions_Null_Analysis.png)
+
+**Nested JSON fields**
+
+![Nested fields](images/Nested_fields_examples.png)
+
+</details>
+
+### Output distribution
+
+![Records per decade](images/records_per_decade.svg)
+
+More than half of all catalogued editions were published after 2000, so that partition is by far the largest.
+
+---
+
+## Output schema
+
+| Column | Description |
+|---|---|
+| `edition_id` | Open Library edition key (`/books/OL…M`) |
+| `edition_title` | Title of the specific edition |
+| `isbn_10` / `isbn_13` | First ISBN listed for the edition, if any |
+| `publisher` | First listed publisher |
+| `publish_date` | Publication date as recorded (free text) |
+| `work_id` / `work_title` | The abstract work the edition belongs to |
+| `author_id` / `author_name` | Primary author of the work |
+
+### Use the dataset
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("Deval025/openlibrary-unified", split="1990.0s")
+print(ds[0])
+```
+
+Or query it straight from DuckDB without downloading it first:
+
+```sql
+SELECT author_name, COUNT(*) AS editions
+FROM 'hf://datasets/Deval025/openlibrary-unified/data/*.parquet'
+GROUP BY author_name
+ORDER BY editions DESC
+LIMIT 10;
+```
+
+---
+
+## Design decisions
+
+- **DuckDB instead of pandas or Spark.** The data is too big for pandas to hold in memory but too small to justify a cluster. DuckDB runs out-of-core: it reads compressed files directly and spills to disk. That let the whole pipeline run on one machine with a 4 GB memory limit.
+- **JSONL as an intermediate format.** Pulling out just the JSON column means DuckDB's `read_json_auto` can infer the nested schema once, rather than parsing strings in every query.
+- **Profile on samples, then process everything.** Quality checks ran on 100K-row samples so iteration was fast; the cleaning SQL then ran on the full 108M records.
+- **Parquet + ZSTD.** Columnar storage with strong compression gives a ~95% size reduction and fast analytical scans. It is also the native format of the Hugging Face Hub.
+- **Partition by decade.** Most queries filter by time period. Decade partitions let users download or scan only what they need. They also map naturally onto dataset splits.
+- **Strict referential integrity.** Links are kept only if both the edition and the work (or the work and the author) exist. Orphans are dropped, so every row in the unified table resolves to real entities.
+
+---
+
+## Run it yourself
+
+```bash
+git clone https://github.com/deval025/openlibrary-analytics.git
+cd openlibrary-analytics
+
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[notebook]"
+```
+
+1. Download `ol_dump_authors`, `ol_dump_works` and `ol_dump_editions` from the [Open Library dumps page](https://openlibrary.org/developers/dumps), decompress them, and point `DATA_DIR` in the first notebook cell at them.
+2. Only needed for publishing: copy `.env.example` to `.env` and add your Hugging Face token.
+3. Open `Data_Pipeline.ipynb` and run the cells in order.
+
+> Note: DuckDB is set to spill up to 180 GB to disk, and the join stage alone took about an hour on a laptop.
+
+---
+
+## Repository structure
+
+```
+.
+├── Data_Pipeline.ipynb      # End-to-end pipeline: extract → profile → clean → join → export → publish
+├── images/                  # Data-quality screenshots and charts used in this README
+├── Reports/                 # Full written project report (PDF)
+├── pyproject.toml           # Project metadata and dependencies
+└── .env.example             # Template for the Hugging Face token (real .env is git-ignored)
+```
+
+## Known limitations and next steps
+
+- The `2000_onwards` partition (26.9M rows) is too big to load as a single split, so it is **not yet on the Hub**. Next step: split it by year, or upload the Parquet shards directly.
+- Decade labels come out as `1800.0s` because of a float cast. The fix is to cast to an integer before formatting.
+- Only the *first* author and publisher of each record are kept. A bridge table would preserve many-to-many relationships.
+- Move the notebook logic into modular scripts with an orchestrator (Dagster or Airflow) and add data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
+
+## Report
+
+The full write-up, including methodology and analysis, is in [`Reports/Data Engineering Report.pdf`](Reports/Data%20Engineering%20Report.pdf).
+
+---
+
+*Built as a university Data Engineering course project.*
