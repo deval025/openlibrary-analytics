@@ -144,6 +144,22 @@ LIMIT 10;
 
 ---
 
+## Data source
+
+All data comes from the **[Open Library data dumps](https://openlibrary.org/developers/dumps)**, monthly full exports of the [Open Library](https://openlibrary.org) catalogue (an Internet Archive project). The pipeline uses three of them:
+
+| Dump | File | Records (2025 snapshot) |
+|---|---|---|
+| Authors | `ol_dump_authors_latest.txt.gz` | 14.5M |
+| Works | `ol_dump_works_latest.txt.gz` | 39.7M |
+| Editions | `ol_dump_editions_latest.txt.gz` | 54.3M |
+
+Each line of a dump holds a record's type, key, revision and last-modified timestamp, followed by the full record as JSON. The raw dumps are **not included in this repository** because of their size. Download them from the link above and see Open Library's [licensing page](https://openlibrary.org/developers/licensing) for the terms of use.
+
+The cleaned output is published on Hugging Face as [`Deval025/openlibrary-unified`](https://huggingface.co/datasets/Deval025/openlibrary-unified).
+
+---
+
 ## Run it yourself
 
 ```bash
@@ -201,13 +217,14 @@ To browse the original exploratory run, with all its outputs, install the notebo
 │   ├── config.py            # Settings from environment variables / .env
 │   └── cli.py               # `openlibrary-pipeline` command (wraps `ordeq.run`)
 ├── docs/
+│   ├── report.pdf           # Full written project report
+│   ├── presentation.pdf     # Project presentation slides
 │   └── pipeline_graph.md    # Node graph generated with ordeq-viz
 ├── notebooks/
 │   └── Data_Pipeline.ipynb  # Original exploratory run, with outputs
 ├── images/                  # Data-quality screenshots and charts used in this README
-├── Reports/                 # Full written project report (PDF)
 ├── pyproject.toml           # Project metadata and dependencies
-└── .env.example             # Template for the Hugging Face token (real .env is git-ignored)
+└── .env.example             # Config template: paths, DuckDB limits, HF token (real .env is git-ignored)
 ```
 
 ## Known limitations and next steps
@@ -217,9 +234,14 @@ To browse the original exploratory run, with all its outputs, install the notebo
 - Only the *first* author and publisher of each record are kept. A bridge table would preserve many-to-many relationships.
 - Next: schedule the ordeq pipeline with an orchestrator (Dagster or Airflow) and data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
 
-## Report
+## Documentation
 
-The full write-up, including methodology and analysis, is in [`Reports/Data Engineering Report.pdf`](Reports/Data%20Engineering%20Report.pdf).
+| Document | Contents |
+|---|---|
+| [Project report (PDF)](docs/report.pdf) | Full write-up: methodology, data-quality analysis, design choices and results |
+| [Presentation slides (PDF)](docs/presentation.pdf) | Project presentation: from raw Open Library dumps to a unified dataset |
+| [Pipeline graph](docs/pipeline_graph.md) | Every node and dataset in the pipeline, generated from the code |
+| [Exploratory notebook](notebooks/Data_Pipeline.ipynb) | The original end-to-end run, with all outputs |
 
 ---
 
