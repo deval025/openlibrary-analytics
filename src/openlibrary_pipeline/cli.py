@@ -1,22 +1,29 @@
-"""Command-line entry point: `openlibrary-pipeline <stage>` or `python -m openlibrary_pipeline <stage>`."""
+"""Command-line entry point: `openlibrary-pipeline <stage> ...` or `python -m openlibrary_pipeline`.
+
+A thin wrapper around `ordeq.run`: each stage is a module of ordeq nodes, and ordeq works out the
+execution order from the IOs that the nodes share.
+"""
 
 from __future__ import annotations
 
 import argparse
 import logging
+import time
 
-from . import export, extract, publish, quality, transform
-from .config import Settings
-from .db import connect, timed
+from ordeq import run
 
-RUNNERS = {
-    "extract": extract.run,
-    "quality": quality.run,
-    "transform": transform.run,
-    "export": export.run,
-    "publish": lambda con, settings: publish.run(settings),
+from .pipeline import export, extract, publish, quality, transform
+
+STAGES = {
+    "extract": extract,
+    "quality": quality,
+    "transform": transform,
+    "export": export,
+    "publish": publish,
 }
-STAGES = tuple(RUNNERS)
+ALL = ("extract", "quality", "transform", "export")
+
+log = logging.getLogger("openlibrary_pipeline")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -28,9 +35,9 @@ def main(argv: list[str] | None = None) -> None:
         "stages",
         nargs="+",
         choices=(*STAGES, "all"),
-        help="Stages to run, in order. 'all' runs extract, quality, transform and export (not publish).",
+        help=f"Stages to run. 'all' runs {', '.join(ALL)} (not publish).",
     )
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging")
+    parser.add_argument("-v", "--verbose", action="store_true", help="Print the node graph and debug logs")
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -39,16 +46,11 @@ def main(argv: list[str] | None = None) -> None:
         datefmt="%H:%M:%S",
     )
 
-    stages = list(STAGES[:-1]) if "all" in args.stages else args.stages
-    settings = Settings.from_env()
-
-    with timed(f"Pipeline ({', '.join(stages)})"):
-        con = connect(settings)
-        try:
-            for stage in stages:
-                RUNNERS[stage](con, settings)
-        finally:
-            con.close()
+    names = list(ALL) if "all" in args.stages else list(dict.fromkeys(args.stages))
+    start = time.perf_counter()
+    log.info("Running stages: %s", ", ".join(names))
+    run(*(STAGES[name] for name in names), verbose=args.verbose)
+    log.info("Done in %.1fs", time.perf_counter() - start)
 
 
 if __name__ == "__main__":

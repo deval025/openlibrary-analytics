@@ -5,8 +5,10 @@ description = "ETL pipeline that turns the raw Open Library dumps into a unified
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Deval" }]
-keywords = ["data-engineering", "etl", "duckdb", "parquet", "open-library", "huggingface"]
+keywords = ["data-engineering", "etl", "ordeq", "duckdb", "parquet", "open-library", "huggingface"]
 dependencies = [
+    "ordeq>=1.4",
+    "ordeq-cli-runner>=2.1",
     "duckdb>=1.0",
     "pandas>=2.0",
     "huggingface_hub>=0.23",
@@ -19,6 +21,9 @@ notebook = [
     "pyarrow>=15.0",
     "datasets>=2.19",
     "tqdm>=4.66",
+]
+viz = [
+    "ordeq-viz>=1.3",
 ]
 
 [project.scripts]

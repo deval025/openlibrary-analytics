@@ -4,11 +4,12 @@
 ![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
 ![Apache Arrow](https://img.shields.io/badge/PyArrow%20%2F%20Parquet-0E6EB8?logo=apache&logoColor=white)
 ![Pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+[![Ordeq](https://img.shields.io/badge/powered_by-Ordeq-darkgreen)](https://github.com/ing-bank/ordeq)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-openlibrary--unified-FFD21E)](https://huggingface.co/datasets/Deval025/openlibrary-unified)
 
 An end-to-end batch ETL pipeline. It ingests the full [Open Library](https://openlibrary.org/developers/dumps) data dumps (**108M+ raw records** across authors, works and editions), profiles and cleans them, joins them into a single **unified table of 50.1M edition-work-author rows**, and publishes the result as a **decade-partitioned Parquet dataset on Hugging Face**.
 
-It all runs on a single laptop with **DuckDB**: no Spark cluster, no cloud warehouse.
+It all runs on a single laptop with **DuckDB**: no Spark cluster, no cloud warehouse. The pipeline is built with **[Ordeq](https://github.com/ing-bank/ordeq)**: transformations are plain functions (nodes), and every dataset they read or write is declared in one data catalog.
 
 **Published dataset:** [huggingface.co/datasets/Deval025/openlibrary-unified](https://huggingface.co/datasets/Deval025/openlibrary-unified) (public)
 
@@ -39,6 +40,8 @@ flowchart LR
     F --> G["Parquet (ZSTD)<br/>partitioned by decade"]
     G --> H["🤗 Hugging Face Hub"]
 ```
+
+The [full node graph](docs/pipeline_graph.md) is generated from the code with `ordeq-viz`.
 
 ### Pipeline stages
 
@@ -136,6 +139,7 @@ LIMIT 10;
 - **Profile on samples, then process everything.** Quality checks ran on 100K-row samples so iteration was fast; the cleaning SQL then ran on the full 108M records.
 - **Parquet + ZSTD.** Columnar storage with strong compression gives a ~95% size reduction and fast analytical scans. It is also the native format of the Hugging Face Hub.
 - **Partition by decade.** Most queries filter by time period. Decade partitions let users download or scan only what they need. They also map naturally onto dataset splits.
+- **Ordeq for structure.** Each step is a small function that takes and returns DuckDB relations. All storage details (dump files, JSONL, DuckDB tables, Parquet, the Hugging Face repo) live in [`catalog.py`](src/openlibrary_pipeline/catalog.py) as IOs, and ordeq works out the execution order from which IOs the nodes share. A transformation can therefore be tested or reused without touching any files, and a storage location can change without touching pipeline code.
 - **Strict referential integrity.** Links are kept only if both the edition and the work (or the work and the author) exist. Orphans are dropped, so every row in the unified table resolves to real entities.
 
 ---
@@ -159,7 +163,14 @@ openlibrary-pipeline all        # extract → quality → transform → export
 openlibrary-pipeline publish    # upload the decade partitions to the Hugging Face Hub
 ```
 
-Every stage can also run on its own, e.g. `openlibrary-pipeline transform export`. Intermediate state lives in a DuckDB database file, so a failed stage can be re-run without starting over. The outputs are:
+Every stage can also run on its own, e.g. `openlibrary-pipeline transform export`. Intermediate state lives in a DuckDB database file, so a failed stage can be re-run without starting over. The ordeq CLI runs any module or single node directly:
+
+```bash
+ordeq run openlibrary_pipeline.pipeline.export
+ordeq run openlibrary_pipeline.pipeline.transform:clean_works
+```
+
+The outputs are:
 
 | Path | Contents |
 |---|---|
@@ -178,14 +189,19 @@ To browse the original exploratory run, with all its outputs, install the notebo
 ```
 .
 ├── src/openlibrary_pipeline/
-│   ├── cli.py               # `openlibrary-pipeline` command: runs stages in order
+│   ├── pipeline/            # Ordeq nodes, one module per stage
+│   │   ├── extract.py       #   Raw TSV dumps → JSONL
+│   │   ├── quality.py       #   Sample profiling: null rates, key format, duplicate keys
+│   │   ├── transform.py     #   Clean entities, resolve relationships, build the unified table
+│   │   ├── export.py        #   ZSTD Parquet + per-decade partitions
+│   │   └── publish.py       #   Upload partitions to the Hugging Face Hub
+│   ├── catalog.py           # Data catalog: every dataset the pipeline reads or writes
+│   ├── ios.py               # Custom ordeq IOs (DuckDB tables, JSONL, partitioned Parquet, HF Hub)
+│   ├── sql.py               # Schema-aware SQL helpers (struct unwrapping, decade parsing)
 │   ├── config.py            # Settings from environment variables / .env
-│   ├── db.py                # DuckDB connection tuned for out-of-core processing
-│   ├── extract.py           # Raw TSV dumps → JSONL
-│   ├── quality.py           # Sample profiling: null rates, key format, duplicates, nesting
-│   ├── transform.py         # Clean entities, resolve relationships, build the unified table
-│   ├── export.py            # ZSTD Parquet + per-decade partitions
-│   └── publish.py           # Upload partitions to the Hugging Face Hub
+│   └── cli.py               # `openlibrary-pipeline` command (wraps `ordeq.run`)
+├── docs/
+│   └── pipeline_graph.md    # Node graph generated with ordeq-viz
 ├── notebooks/
 │   └── Data_Pipeline.ipynb  # Original exploratory run, with outputs
 ├── images/                  # Data-quality screenshots and charts used in this README
@@ -199,7 +215,7 @@ To browse the original exploratory run, with all its outputs, install the notebo
 - In the original notebook run, the `2000_onwards` partition (26.9M rows) failed to load as a single `datasets` split, so it is **not yet on the Hub**. The `publish` stage fixes this by uploading the Parquet files directly; it needs a re-run to publish.
 - The published splits use labels like `1800.0s` because of a float cast in the notebook. The pipeline package now produces `1800s`.
 - Only the *first* author and publisher of each record are kept. A bridge table would preserve many-to-many relationships.
-- Next: add an orchestrator (Dagster or Airflow) and data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
+- Next: schedule the ordeq pipeline with an orchestrator (Dagster or Airflow) and data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
 
 ## Report
 
