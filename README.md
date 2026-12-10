@@ -147,14 +147,29 @@ git clone https://github.com/deval025/openlibrary-analytics.git
 cd openlibrary-analytics
 
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[notebook]"
+pip install -e .
 ```
 
-1. Download `ol_dump_authors`, `ol_dump_works` and `ol_dump_editions` from the [Open Library dumps page](https://openlibrary.org/developers/dumps), decompress them, and point `DATA_DIR` in the first notebook cell at them.
-2. Only needed for publishing: copy `.env.example` to `.env` and add your Hugging Face token.
-3. Open `Data_Pipeline.ipynb` and run the cells in order.
+1. Download the `authors`, `works` and `editions` dumps from the [Open Library dumps page](https://openlibrary.org/developers/dumps) into `data/raw/`. They can stay gzipped, because DuckDB reads `.txt.gz` directly.
+2. Optional: copy `.env.example` to `.env` to change paths or memory limits, or to add your Hugging Face token for publishing.
+3. Run the pipeline:
+
+```bash
+openlibrary-pipeline all        # extract → quality → transform → export
+openlibrary-pipeline publish    # upload the decade partitions to the Hugging Face Hub
+```
+
+Every stage can also run on its own, e.g. `openlibrary-pipeline transform export`. Intermediate state lives in a DuckDB database file, so a failed stage can be re-run without starting over. The outputs are:
+
+| Path | Contents |
+|---|---|
+| `data/output/quality/` | Null-rate and key-integrity reports per entity (CSV) |
+| `data/output/unified_library.parquet` | The full unified table |
+| `data/output/partitions/<decade>.parquet` | One file per publication decade |
 
 > Note: DuckDB is set to spill up to 180 GB to disk, and the join stage alone took about an hour on a laptop.
+
+To browse the original exploratory run, with all its outputs, install the notebook extras (`pip install -e ".[notebook]"`) and open [`notebooks/Data_Pipeline.ipynb`](notebooks/Data_Pipeline.ipynb).
 
 ---
 
@@ -162,7 +177,17 @@ pip install -e ".[notebook]"
 
 ```
 .
-├── Data_Pipeline.ipynb      # End-to-end pipeline: extract → profile → clean → join → export → publish
+├── src/openlibrary_pipeline/
+│   ├── cli.py               # `openlibrary-pipeline` command: runs stages in order
+│   ├── config.py            # Settings from environment variables / .env
+│   ├── db.py                # DuckDB connection tuned for out-of-core processing
+│   ├── extract.py           # Raw TSV dumps → JSONL
+│   ├── quality.py           # Sample profiling: null rates, key format, duplicates, nesting
+│   ├── transform.py         # Clean entities, resolve relationships, build the unified table
+│   ├── export.py            # ZSTD Parquet + per-decade partitions
+│   └── publish.py           # Upload partitions to the Hugging Face Hub
+├── notebooks/
+│   └── Data_Pipeline.ipynb  # Original exploratory run, with outputs
 ├── images/                  # Data-quality screenshots and charts used in this README
 ├── Reports/                 # Full written project report (PDF)
 ├── pyproject.toml           # Project metadata and dependencies
@@ -171,10 +196,10 @@ pip install -e ".[notebook]"
 
 ## Known limitations and next steps
 
-- The `2000_onwards` partition (26.9M rows) is too big to load as a single split, so it is **not yet on the Hub**. Next step: split it by year, or upload the Parquet shards directly.
-- Decade labels come out as `1800.0s` because of a float cast. The fix is to cast to an integer before formatting.
+- In the original notebook run, the `2000_onwards` partition (26.9M rows) failed to load as a single `datasets` split, so it is **not yet on the Hub**. The `publish` stage fixes this by uploading the Parquet files directly; it needs a re-run to publish.
+- The published splits use labels like `1800.0s` because of a float cast in the notebook. The pipeline package now produces `1800s`.
 - Only the *first* author and publisher of each record are kept. A bridge table would preserve many-to-many relationships.
-- Move the notebook logic into modular scripts with an orchestrator (Dagster or Airflow) and add data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
+- Next: add an orchestrator (Dagster or Airflow) and data-quality tests (e.g. Great Expectations), so the pipeline can run on a schedule as new dumps are released.
 
 ## Report
 

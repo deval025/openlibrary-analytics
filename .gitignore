@@ -5,3 +5,7 @@ Reports/proposal.pdf
 .venv/
 .env
 .vscode/
+data/
+*.duckdb
+*.egg-info/
+__pycache__/

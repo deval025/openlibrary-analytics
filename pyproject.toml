@@ -9,16 +9,20 @@ keywords = ["data-engineering", "etl", "duckdb", "parquet", "open-library", "hug
 dependencies = [
     "duckdb>=1.0",
     "pandas>=2.0",
-    "pyarrow>=15.0",
-    "datasets>=2.19",
-    "tqdm>=4.66",
+    "huggingface_hub>=0.23",
 ]
 
 [project.optional-dependencies]
 notebook = [
     "jupyterlab>=4.0",
     "ipykernel>=6.0",
+    "pyarrow>=15.0",
+    "datasets>=2.19",
+    "tqdm>=4.66",
 ]
+
+[project.scripts]
+openlibrary-pipeline = "openlibrary_pipeline.cli:main"
 
 [project.urls]
 Dataset = "https://huggingface.co/datasets/Deval025/openlibrary-unified"
@@ -28,6 +32,5 @@ Repository = "https://github.com/deval025/openlibrary-analytics"
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-# Notebook-based project: no importable Python package to ship
-py-modules = []
+[tool.setuptools.packages.find]
+where = ["src"]
