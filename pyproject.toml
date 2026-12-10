@@ -4,7 +4,9 @@ version = "1.0.0"
 description = "ETL pipeline that turns the raw Open Library dumps into a unified, decade-partitioned Parquet dataset published on Hugging Face."
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{ name = "Deval" }]
+authors = [{ name = "Deval Patel" }]
+license = "MIT"
+license-files = ["LICENSE"]
 keywords = ["data-engineering", "etl", "ordeq", "duckdb", "parquet", "open-library", "huggingface"]
 dependencies = [
     "ordeq>=1.4",
@@ -34,7 +36,7 @@ Dataset = "https://huggingface.co/datasets/Deval025/openlibrary-unified"
 Repository = "https://github.com/deval025/openlibrary-analytics"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

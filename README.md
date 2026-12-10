@@ -4,6 +4,7 @@
 ![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
 ![Apache Arrow](https://img.shields.io/badge/PyArrow%20%2F%20Parquet-0E6EB8?logo=apache&logoColor=white)
 ![Pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 [![Ordeq](https://img.shields.io/badge/powered_by-Ordeq-darkgreen)](https://github.com/ing-bank/ordeq)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-openlibrary--unified-FFD21E)](https://huggingface.co/datasets/Deval025/openlibrary-unified)
 
@@ -241,6 +242,10 @@ To browse the original exploratory run, with all its outputs, install the notebo
 | [Presentation slides (PDF)](docs/presentation.pdf) | Project presentation: from raw Open Library dumps to a unified dataset |
 | [Pipeline graph](docs/pipeline_graph.md) | Every node and dataset in the pipeline, generated from the code |
 | [Exploratory notebook](notebooks/Data_Pipeline.ipynb) | The original end-to-end run, with all outputs |
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). The Open Library data it processes is subject to Open Library's own [terms](https://openlibrary.org/developers/licensing).
 
 ---
 
