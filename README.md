@@ -171,7 +171,7 @@ pip install -e .
 ```
 
 1. Download the `authors`, `works` and `editions` dumps from the [Open Library dumps page](https://openlibrary.org/developers/dumps) into `data/raw/`. They can stay gzipped, because DuckDB reads `.txt.gz` directly.
-2. Optional: copy `.env.example` to `.env` to change paths or memory limits, or to add your Hugging Face token for publishing.
+2. Optional: create a `.env` file (git-ignored) to override settings, e.g. `HF_TOKEN=...` for publishing, `OL_MEMORY_LIMIT=8GB` or `OL_RAW_DIR=/path/to/dumps`. All variables and defaults are listed in [`config.py`](src/openlibrary_pipeline/config.py).
 3. Run the pipeline:
 
 ```bash
@@ -223,8 +223,7 @@ To browse the original exploratory run, with all its outputs, install the notebo
 ├── notebooks/
 │   └── Data_Pipeline.ipynb  # Original exploratory run, with outputs
 ├── images/                  # Data-quality screenshots and charts used in this README
-├── pyproject.toml           # Project metadata and dependencies
-└── .env.example             # Config template: paths, DuckDB limits, HF token (real .env is git-ignored)
+└── pyproject.toml           # Project metadata and dependencies
 ```
 
 ## Known limitations and next steps
